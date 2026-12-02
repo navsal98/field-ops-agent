@@ -128,7 +128,7 @@ src/field_ops_agent/
   tracing.py        per-run trace written as JSON lines
   evals.py          scenario runner and scoring
   api.py            FastAPI service and web UI
-  seed.py           synthetic gas network: 12 stations, 100+ assets, inspections, 7 days of pressure data
+  seed.py           synthetic gas network: 12 stations, 120 assets, inspections, 7 days of pressure data
   cli.py            seed, ask, eval
 evals/scenarios.json
 docs/               architecture, deployment playbook, adding a connector
