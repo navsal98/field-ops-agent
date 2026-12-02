@@ -1,6 +1,6 @@
 # Field Ops Agent
 
-[![CI](https://github.com/msalam9/field-ops-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/msalam9/field-ops-agent/actions/workflows/ci.yml)
+[![CI](https://github.com/navsal98/field-ops-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/navsal98/field-ops-agent/actions/workflows/ci.yml)
 
 An AI agent for field maintenance teams at a gas network operator. Engineers ask questions in plain English ("which assets in segment 2 are overdue?", "is the pressure at S-23 normal?"). The agent answers by calling tools on the maintenance system, and it can request work orders. Requests stay pending until a supervisor approves them.
 
