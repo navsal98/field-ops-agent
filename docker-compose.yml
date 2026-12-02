@@ -1,0 +1,10 @@
+services:
+  agent:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+      - FIELD_OPS_MODEL=${FIELD_OPS_MODEL:-claude-sonnet-5-5}
+    volumes:
+      - ./traces:/app/traces

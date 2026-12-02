@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field Ops Agent</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --ink:#1d232b; --muted:#5d6672; --line:#e1e5ea; --accent:#0f6e5c; --warn:#a15c00; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--ink); }
+  header { padding:20px 24px; border-bottom:1px solid var(--line); background:var(--card); }
+  header h1 { margin:0; font-size:20px; } header p { margin:4px 0 0; color:var(--muted); }
+  main { max-width:1100px; margin:0 auto; padding:20px 16px; display:grid; grid-template-columns: 2fr 1fr; gap:16px; }
+  @media (max-width: 800px) { main { grid-template-columns: 1fr; } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  input, select, button { font:inherit; padding:8px 10px; border:1px solid var(--line); border-radius:8px; }
+  input[type=text] { flex:1; min-width:200px; }
+  button { background:var(--accent); color:#fff; border:none; cursor:pointer; }
+  button.ghost { background:#eef2f1; color:var(--accent); }
+  pre { white-space:pre-wrap; margin:0; font:inherit; }
+  .tools { font:12px/1.5 ui-monospace, Menlo, monospace; color:var(--muted); margin-top:10px; }
+  .chips button { font-size:13px; padding:4px 10px; }
+  .wo { border-top:1px solid var(--line); padding:8px 0; font-size:14px; }
+  .pending { color:var(--warn); } .muted { color:var(--muted); font-size:13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Field Ops Agent</h1>
+  <p>Ask about inspections, pressure readings and assets. Work orders need a supervisor's approval. Synthetic data.</p>
+</header>
+<main>
+  <section class="card">
+    <div class="row">
+      <input id="user" type="text" value="nav" style="max-width:120px" aria-label="User name">
+      <select id="role" aria-label="Role"><option>viewer</option><option selected>engineer</option><option>supervisor</option></select>
+      <select id="planner" aria-label="Planner"><option>auto</option><option>rules</option><option>claude</option></select>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input id="q" type="text" placeholder="Which assets in segment 2 are overdue for inspection?" aria-label="Question">
+      <button id="ask">Ask</button>
+    </div>
+    <div class="row chips" style="margin-top:10px">
+      <button class="ghost" data-q="Any pressure anomalies across the network?">Pressure scan</button>
+      <button class="ghost" data-q="Give me the status of station S-23">Station S-23</button>
+      <button class="ghost" data-q="Which assets in segment 2 are overdue for inspection?">Overdue SEG-02</button>
+      <button class="ghost" data-q="Raise a work order for R-0012: regulator hunting, outlet pressure unstable">Request work order</button>
+    </div>
+    <div id="out" style="margin-top:16px"><p class="muted">Answers appear here, with the tool calls behind them.</p></div>
+  </section>
+  <aside class="card">
+    <h2 style="margin:0 0 8px;font-size:16px">Work orders</h2>
+    <div id="wos" class="muted">None yet.</div>
+  </aside>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const headers = () => ({ "Content-Type": "application/json", "X-User": $("user").value || "demo", "X-Role": $("role").value });
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+async function ask(question) {
+  $("out").innerHTML = '<p class="muted">Working...</p>';
+  const res = await fetch("/ask", { method: "POST", headers: headers(), body: JSON.stringify({ question, planner: $("planner").value }) });
+  const data = await res.json();
+  if (!res.ok) { $("out").innerHTML = `<p class="pending">${esc(JSON.stringify(data.detail))}</p>`; return; }
+  const tools = data.tool_calls.map((c) => `${c.ok ? "ok " : "ERR"} ${c.tool}(${esc(JSON.stringify(c.args))})${c.error ? " " + esc(c.error) : ""}`).join("<br>");
+  $("out").innerHTML = `<pre>${esc(data.answer)}</pre><div class="tools">planner: ${esc(data.planner)} · trace ${esc(data.trace_id)}<br>${tools}</div>`;
+  loadWorkOrders();
+}
+
+async function decide(id, decision) {
+  const res = await fetch(`/work-orders/${id}/decision`, { method: "POST", headers: headers(), body: JSON.stringify({ decision }) });
+  if (!res.ok) alert((await res.json()).detail);
+  loadWorkOrders();
+}
+
+async function loadWorkOrders() {
+  const rows = await (await fetch("/work-orders")).json();
+  if (!rows.length) { $("wos").innerHTML = "None yet."; return; }
+  const sup = $("role").value === "supervisor";
+  $("wos").innerHTML = rows.map((w) => `<div class="wo"><b>${esc(w.work_order_id)}</b> ${esc(w.asset_id)} · ${esc(w.priority)}
+    <span class="${w.status === "pending_approval" ? "pending" : ""}">${esc(w.status)}</span><br>${esc(w.summary)}
+    ${w.status === "pending_approval" && sup ? `<div class="row" style="margin-top:6px"><button onclick="decide('${esc(w.work_order_id)}','approve')">Approve</button><button class="ghost" onclick="decide('${esc(w.work_order_id)}','reject')">Reject</button></div>` : ""}</div>`).join("");
+}
+
+$("ask").onclick = () => $("q").value.trim() && ask($("q").value.trim());
+$("q").addEventListener("keydown", (e) => e.key === "Enter" && $("ask").click());
+$("role").onchange = loadWorkOrders;
+document.querySelectorAll("[data-q]").forEach((b) => (b.onclick = () => { $("q").value = b.dataset.q; ask(b.dataset.q); }));
+loadWorkOrders();
+</script>
+</body>
+</html>
